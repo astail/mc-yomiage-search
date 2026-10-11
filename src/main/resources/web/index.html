@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YomiageSearch 音声検索</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: light dark; --bg: #f4f1ea; --fg: #222; --sub: #666; --accent: #3a8f3a; --rec: #d13b3b; --card: #fff; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1d1f1d; --fg: #eee; --sub: #aaa; --card: #2a2d2a; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+         background: var(--bg); color: var(--fg); font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  main { width: 100%; max-width: 440px; padding: 24px 16px; text-align: center; }
+  h1 { font-size: 1.2rem; margin: 0 0 4px; }
+  .sub { color: var(--sub); font-size: .9rem; margin: 0 0 28px; }
+  #mic { width: 140px; height: 140px; border-radius: 50%; border: none; cursor: pointer; font-size: 3.2rem;
+         background: var(--accent); color: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.25); transition: transform .1s; }
+  #mic:active { transform: scale(.96); }
+  #mic.rec { background: var(--rec); animation: pulse 1.2s infinite; }
+  #mic:disabled { background: #888; cursor: not-allowed; animation: none; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 16px rgba(209,59,59,.15); } }
+  #heard { min-height: 2em; margin: 22px 0 6px; font-size: 1.3rem; font-weight: bold; word-break: break-all; }
+  #status { min-height: 1.5em; color: var(--sub); }
+  #status.err { color: var(--rec); }
+  ul { list-style: none; padding: 0; margin: 12px 0 0; }
+  li { background: var(--card); border-radius: 8px; padding: 8px; margin: 6px 0; }
+  form { display: flex; gap: 8px; margin-top: 32px; }
+  input { flex: 1; min-width: 0; padding: 10px; font-size: 1rem; border-radius: 8px; border: 1px solid #999; background: var(--card); color: var(--fg); }
+  button.send { padding: 10px 14px; font-size: 1rem; border-radius: 8px; border: none; background: var(--accent); color: #fff; cursor: pointer; }
+  .hint { color: var(--sub); font-size: .8rem; margin-top: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🎤 アイテム音声検索</h1>
+  <p class="sub">ボタンを押してアイテム名を話すと、ゲーム内に検索結果が開きます</p>
+  <button id="mic" type="button" aria-label="話す">🎤</button>
+  <div id="heard"></div>
+  <div id="status">ボタン（またはスペースキー）で話し始めます</div>
+  <ul id="top"></ul>
+  <form id="textForm">
+    <input id="text" type="text" placeholder="文字で検索（例: ダイヤモンドの剣）" autocomplete="off">
+    <button class="send" type="submit">検索</button>
+  </form>
+  <p class="hint">検索結果はゲーム内のチェストに表示されます。クリックで 1 個、シフトクリックで 1 スタック受け取れます。</p>
+</main>
+<script>
+(() => {
+  const token = new URLSearchParams(location.search).get("t");
+  const mic = document.getElementById("mic");
+  const heard = document.getElementById("heard");
+  const statusEl = document.getElementById("status");
+  const topEl = document.getElementById("top");
+
+  const setStatus = (msg, isErr = false) => { statusEl.textContent = msg; statusEl.className = isErr ? "err" : ""; };
+
+  async function send(queries) {
+    topEl.replaceChildren();
+    setStatus("検索中…");
+    try {
+      const res = await fetch("/api/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, queries })
+      });
+      const data = await res.json();
+      setStatus(data.message || "", !data.ok);
+      (data.top || []).forEach(name => { const li = document.createElement("li"); li.textContent = name; topEl.append(li); });
+    } catch (e) {
+      setStatus("サーバーに接続できませんでした。", true);
+    }
+  }
+
+  if (!token) {
+    setStatus("ゲーム内で /ys を実行し、表示されたリンクから開いてください。", true);
+    mic.disabled = true;
+    return;
+  }
+
+  document.getElementById("textForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const q = document.getElementById("text").value.trim();
+    if (q) { heard.textContent = q; send([q]); }
+  });
+
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) {
+    mic.disabled = true;
+    setStatus("このブラウザは音声認識に対応していません（Chrome / Edge / Safari を使ってください）。下の文字検索は使えます。", true);
+    return;
+  }
+  if (!window.isSecureContext) {
+    mic.disabled = true;
+    setStatus("マイクは https:// か localhost で開いたときだけ使えます（サーバー管理者に public-url の設定を確認してください）。下の文字検索は使えます。", true);
+    return;
+  }
+
+  const rec = new Recognition();
+  rec.lang = "{{SPEECH_LANG}}";
+  rec.interimResults = true;
+  rec.maxAlternatives = 5;
+  rec.continuous = false;
+  let listening = false;
+
+  rec.onstart = () => { listening = true; mic.classList.add("rec"); setStatus("聞いています…"); topEl.replaceChildren(); heard.textContent = ""; };
+  rec.onend = () => { listening = false; mic.classList.remove("rec"); if (statusEl.textContent === "聞いています…") setStatus("聞き取れませんでした。もう一度どうぞ。"); };
+  rec.onerror = e => {
+    const msg = { "not-allowed": "マイクの使用が許可されていません。", "no-speech": "声が聞こえませんでした。", "network": "音声認識サービスに接続できませんでした。" }[e.error];
+    setStatus(msg || ("音声認識エラー: " + e.error), true);
+  };
+  rec.onresult = e => {
+    const result = e.results[e.results.length - 1];
+    heard.textContent = result[0].transcript;
+    if (result.isFinal) {
+      const queries = Array.from(result, alt => alt.transcript.trim()).filter(Boolean);
+      send(queries);
+    }
+  };
+
+  const toggle = () => { if (listening) rec.stop(); else rec.start(); };
+  mic.addEventListener("click", toggle);
+  document.addEventListener("keydown", e => {
+    if (e.code === "Space" && document.activeElement.tagName !== "INPUT") { e.preventDefault(); toggle(); }
+  });
+})();
+</script>
+</body>
+</html>

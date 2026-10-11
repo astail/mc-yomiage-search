@@ -1,0 +1,26 @@
+name: YomiageSearch
+version: 1.0.0
+main: io.github.astail.yomiagesearch.YomiageSearchPlugin
+description: "クリエイティブモードでアイテムを音声検索できるようにするプラグインです（ブラウザで話す→ゲーム内に検索結果）。"
+api-version: '26.2'
+author: astail
+
+# 読み（かな）変換用の形態素解析器。起動時に Paper が Maven Central から取得する（jar を小さく保つため）。
+libraries:
+  - com.atilika.kuromoji:kuromoji-ipadic:0.9.0
+
+commands:
+  yomiagesearch:
+    description: "音声検索ページへのリンクを表示します。/ys <言葉> で文字検索もできます。"
+    usage: "/ys [言葉|reload]"
+    aliases: [ys]
+    permission: yomiagesearch.use
+    permission-message: "§cこのコマンドを実行する権限がありません。"
+
+permissions:
+  yomiagesearch.use:
+    description: "/ys で音声検索を使うことを許可します。"
+    default: true
+  yomiagesearch.manage:
+    description: "/ys reload で設定を再読み込みすることを許可します。"
+    default: op

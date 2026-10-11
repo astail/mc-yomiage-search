@@ -1,0 +1,28 @@
+# ───────────────────────────────────────────────
+#  YomiageSearch 設定ファイル
+#  編集後 /ys reload で反映されます。
+# ───────────────────────────────────────────────
+
+# http: 音声検索ページを配信する組み込み HTTP サーバーの待ち受け設定。
+#       Docker の場合はこのポートも公開してください（例: "8765:8765"）。
+http:
+  bind: 0.0.0.0
+  port: 8765
+
+# public-url: プレイヤーのブラウザから見たページの URL（/ys のリンクに使います。末尾の / は不要）。
+#   ブラウザはマイクを https:// か localhost のページでしか使わせてくれません。
+#   - サーバーを自分の PC で動かしている → "http://localhost:8765" のままで OK
+#   - 別のマシンのサーバー → リバースプロキシ等で HTTPS 化した URL を書く（例: "https://ys.example.com"）
+public-url: "http://localhost:8765"
+
+# language: アイテム名の言語（Minecraft の言語コード）。音声認識の言語にも使います。
+#   初回起動時に Mojang の公式配布元から言語ファイルを取得し、plugins/YomiageSearch/lang/ に保存します。
+#   英語名（diamond sword など）でも常に検索できます。
+language: ja_jp
+
+# require-creative: true ならクリエイティブモードのときだけ検索・受け取りができます。
+#   false にするとサバイバルでもアイテムを受け取れてしまうので注意してください。
+require-creative: true
+
+# token-ttl-minutes: /ys で発行するリンクの有効期限（分）。ログアウトでも無効になります。
+token-ttl-minutes: 60
